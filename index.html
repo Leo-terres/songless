@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Songless (Músicas Curtidas + YouTube)</title>
+    
+    <!-- Link para o arquivo CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="container">
+        <h1>Songless</h1>
+        <p class="subtitle">Músicas Curtidas + YouTube</p>
+        <div id="error-msg"></div>
+
+        <!-- Tela de Login -->
+        <div id="login-section" class="section">
+            <p style="text-align: center; color: var(--text-muted);">Faça login para jogar com as suas Músicas Curtidas.</p>
+            <button onclick="loginWithSpotify()">Conectar com Spotify</button>
+        </div>
+
+        <!-- Tela de Setup -->
+        <div id="setup-section" class="section">
+            <p style="text-align: center; color: var(--text-muted);">Vamos usar sua biblioteca de Músicas Curtidas do Spotify!</p>
+            <button onclick="loadLikedSongs()">Iniciar Jogo</button>
+        </div>
+
+        <!-- Tela de Jogo -->
+        <div id="game-section" class="section">
+            <div class="attempts-bar" id="attempts-bar">
+                <div class="attempt-box"></div><div class="attempt-box"></div><div class="attempt-box"></div>
+                <div class="attempt-box"></div><div class="attempt-box"></div>
+            </div>
+
+            <div class="player-controls">
+                <button class="play-btn loading" id="play-btn" onclick="toggleAudio()" disabled>
+                    <svg id="play-icon" viewBox="0 0 24 24"><path d="M12 4V2A10 10 0 0 0 2 12h2a8 8 0 0 1 8-8z"/></svg>
+                </button>
+                <div class="progress-wrapper">
+                    <div class="progress-allowed" id="progress-allowed"></div>
+                    <div class="progress-current" id="progress-current"></div>
+                </div>
+            </div>
+            
+            <div class="autocomplete-wrapper">
+                <input type="text" id="guess-input" placeholder="Qual é a música?" autocomplete="off">
+                <div id="autocomplete-list" class="autocomplete-list"></div>
+            </div>
+            
+            <button onclick="submitGuess()">Adivinhar</button>
+            <button class="secondary" onclick="skipTurn()">Pular (+ tempo)</button>
+        </div>
+
+        <!-- Tela de Resultado -->
+        <div id="result-section" class="section">
+            <div class="result-card">
+                <h2 id="result-status" style="margin-bottom: 15px;"></h2>
+                <img id="result-image" src="" alt="Album Art">
+                <div class="result-title" id="result-track-name">Nome da Música</div>
+                <div class="result-artist" id="result-artist-name">Artista</div>
+                <button onclick="startNewRound()">Próxima Rodada</button>
+                <button class="secondary" style="margin-top:10px;" onclick="voltarInicio()">Voltar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Container Invisível do YouTube -->
+    <div id="ytplayer-container"><div id="ytplayer"></div></div>
+
+    <!-- Scripts: Primeiro a API do YouTube, depois o nosso código -->
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <script src="script.js"></script>
+</body>
+</html>
