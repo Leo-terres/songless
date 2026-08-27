@@ -1,6 +1,6 @@
 // ================= CHAVES DAS APIS =================
-const SPOTIFY_CLIENT_ID = 'SEU_CLIENT_ID_AQUI'; 
-const YOUTUBE_API_KEY = 'SUA_API_KEY_AQUI';
+const SPOTIFY_CLIENT_ID = '61dc9fcc49a749949c5d975dbefcb2c9'; 
+const YOUTUBE_API_KEY = 'AIzaSyDmidYubTFxC6AqHKCf4S-ezoRlx866clA';
 const REDIRECT_URI = window.location.origin + window.location.pathname; 
 
 // ================= ESTADO GLOBAL =================
@@ -11,34 +11,80 @@ let attempt = 0;
 const timeIntervals = [1, 2, 4, 8, 15]; 
 const MAX_ATTEMPTS = 5;
 
+let currentYtResults = [];
+let currentYtIndex = 0;
 let ytPlayer;
 let isYtReady = false;
 let isPlaying = false;
 let isAudioLoaded = false;
 let animationFrame;
+let failedYtSearches = 0; // Trava contra loop infinito
 
 // ================= CONFIGURAÇÃO DO YOUTUBE =================
-function onYouTubeIframeAPIReady() {
+window.onYouTubeIframeAPIReady = function() {
+    console.log("📺 API do YouTube conectada! Construindo o player invisível...");
     ytPlayer = new YT.Player('ytplayer', {
         height: '10', width: '10',
         playerVars: { 'autoplay': 0, 'controls': 0, 'disablekb': 1, 'fs': 0, 'playsinline': 1 },
         events: { 
-            'onReady': () => isYtReady = true,
+            'onReady': () => {
+                console.log("✅ Player do YouTube está PRONTO!");
+                isYtReady = true;
+            },
             'onError': (e) => {
-                console.error("YouTube bloqueou esse áudio. Pulando pra próxima música silenciosamente...");
-                startNewRound();
+                console.warn(`❌ Vídeo ${currentYtIndex + 1} bloqueado pela gravadora. Tentando o próximo...`);
+                currentYtIndex++; // Incrementa o nosso i
+                
+                if (currentYtIndex < currentYtResults.length) {
+                    // Ainda temos opções na lista dessa música, tenta a próxima!
+                    ytPlayer.cueVideoById(currentYtResults[currentYtIndex]);
+                } else {
+                    // Esgotou todos os 5 resultados da pesquisa, pula de música
+                    console.error("🚫 Todos os vídeos dessa música foram bloqueados. Sorteando outra...");
+                    startNewRound();
+                }
             }
         }
     });
+};
+
+async function fetchYouTubeVideoIds(query) { // Mudamos o nome para plural (Ids)
+    try {
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=id&q=${encodeURIComponent(query + ' lyrics audio')}&type=video&key=${YOUTUBE_API_KEY}`);
+        const data = await res.json();
+        
+        if (!res.ok) {
+            console.error("ERRO DO YOUTUBE:", data.error.message);
+            return [];
+        }
+        
+        // Retorna a lista completa com os IDs (até 5 resultados)
+        if(data.items && data.items.length > 0) {
+            return data.items.map(item => item.id.videoId);
+        }
+        return [];
+    } catch(e) { 
+        console.error("Erro de rede ao buscar YouTube:", e);
+        return []; 
+    }
 }
 
 async function fetchYouTubeVideoId(query) {
     try {
         const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=id&q=${encodeURIComponent(query + ' lyrics audio')}&type=video&key=${YOUTUBE_API_KEY}`);
         const data = await res.json();
+        
+        if (!res.ok) {
+            console.error("ERRO DO YOUTUBE:", data.error.message);
+            return null;
+        }
+        
         if(data.items && data.items.length > 0) return data.items[0].id.videoId;
         return null;
-    } catch(e) { return null; }
+    } catch(e) { 
+        console.error("Erro de rede ao buscar YouTube:", e);
+        return null; 
+    }
 }
 
 // ================= PKCE AUTH SPOTIFY =================
@@ -92,44 +138,119 @@ window.onload = () => {
 // ================= LÓGICA DO APP =================
 async function loadLikedSongs() {
     try {
-        showError("Buscando suas músicas curtidas...");
-        const res = await fetch(`https://api.spotify.com/v1/me/tracks?limit=50`, {
-            headers: { 'Authorization': `Bearer ${localStorage.getItem('access_token')}` }
+        console.log("▶️ 1. Iniciando carregamento das músicas...");
+        showError("Carregando sua biblioteca completa (isso leva uns segundinhos)...");
+        const token = localStorage.getItem('access_token');
+        
+        const resTotal = await fetch(`https://api.spotify.com/v1/me/tracks?limit=1`, {
+            headers: { 'Authorization': `Bearer ${token}` }
         });
 
-        if (res.status === 401) { 
+        if (resTotal.status === 401) { 
+            console.log("🚨 Token expirado, voltando para o login...");
             localStorage.removeItem('access_token'); return showSection('login-section'); 
         }
         
-        const data = await res.json();
-        if (!res.ok) return showError(`Erro do Spotify: ${data.error?.message || "Acesso negado."}`);
-        if (!data.items || data.items.length === 0) return showError("Você não tem nenhuma música curtida salva no Spotify!");
+        const dataTotal = await resTotal.json();
+        const totalMusicas = dataTotal.total;
+        console.log(`▶️ 2. O Spotify avisou que você tem ${totalMusicas} músicas no total.`);
         
-        playlistTracks = data.items.filter(i => i.track && !i.is_local).map(i => i.track);
+        if (!totalMusicas || totalMusicas === 0) {
+            return showError("Você não tem nenhuma música curtida salva no Spotify!");
+        }
+
+        const quantidadePaginas = Math.min(4, Math.ceil(totalMusicas / 50)); 
+        const offsetsSorteados = [];
+        
+        for (let i = 0; i < quantidadePaginas; i++) {
+            let maxOffset = totalMusicas - 50;
+            if (maxOffset < 0) maxOffset = 0;
+            offsetsSorteados.push(Math.floor(Math.random() * (maxOffset + 1)));
+        }
+        console.log("▶️ 3. Sorteamos estas páginas (offsets) para baixar:", offsetsSorteados);
+
+        const promessas = offsetsSorteados.map(offset => 
+            fetch(`https://api.spotify.com/v1/me/tracks?limit=50&offset=${offset}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            }).then(r => r.json())
+        );
+
+        const respostas = await Promise.all(promessas);
+        console.log("▶️ 4. Todas as 4 páginas foram baixadas com sucesso.");
+        
+        playlistTracks = [];
+        respostas.forEach(pagina => {
+            if (pagina.items) {
+                const tracksValidas = pagina.items.filter(i => i.track && !i.is_local).map(i => i.track);
+                playlistTracks.push(...tracksValidas);
+            }
+        });
+
+        // TRAVA DE SEGURANÇA: Se a lista ficar vazia, avisa e para!
+        if (playlistTracks.length === 0) {
+            console.log("🚨 ERRO: O Spotify não entregou os dados das músicas.");
+            return showError("Erro ao processar as músicas. Aperte F5 e tente novamente.");
+        }
+
+        playlistTracks = Array.from(new Map(playlistTracks.map(t => [t.id, t])).values());
+        console.log(`▶️ 5. Finalizado! Temos ${playlistTracks.length} músicas únicas prontas para sorteio.`);
+
         searchableOptions = playlistTracks.map(t => `${t.name} - ${t.artists[0].name}`);
         
         showError("");
+        failedYtSearches = 0;
+        
+        console.log("▶️ 6. Indo para a tela do jogo iniciar a rodada...");
         startNewRound();
-    } catch (err) { showError("Erro interno ao buscar as músicas. Olhe o Console (F12)."); }
+    } catch (err) { 
+        console.error("🚨 ERRO FATAL no Try/Catch:", err);
+        showError("Erro interno ao buscar as músicas. Olhe o Console (F12)."); 
+    }
 }
 
 async function startNewRound() {
-    showSection('game-section');
-    setPlayButtonState(false); 
-    
-    attempt = 0; isPlaying = false; isAudioLoaded = false;
-    document.getElementById('guess-input').value = "";
-    document.getElementById('progress-current').style.width = '0%';
-    updateAttemptsUI();
+    try {
+        if (failedYtSearches >= 4) {
+            setPlayButtonState(false);
+            showError("ERRO: O YouTube não está retornando os áudios. Verifique sua chave de API.");
+            return;
+        }
 
-    currentTrack = playlistTracks[Math.floor(Math.random() * playlistTracks.length)];
-    const ytId = await fetchYouTubeVideoId(`${currentTrack.name} ${currentTrack.artists[0].name}`);
-    
-    if(!ytId || !isYtReady) return startNewRound(); 
+        if (!isYtReady) {
+            console.log("⏳ Aguardando o player do YouTube ficar pronto na página...");
+            setTimeout(startNewRound, 500); 
+            return;
+        }
 
-    ytPlayer.cueVideoById(ytId);
-    isAudioLoaded = true;
-    setPlayButtonState(true); 
+        showSection('game-section');
+        setPlayButtonState(false); 
+        
+        attempt = 0; isPlaying = false; isAudioLoaded = false;
+        document.getElementById('guess-input').value = "";
+        document.getElementById('progress-current').style.width = '0%';
+        updateAttemptsUI();
+
+        currentTrack = playlistTracks[Math.floor(Math.random() * playlistTracks.length)];
+        
+        console.log(`🎵 Sorteou: ${currentTrack.name} - ${currentTrack.artists[0].name}. Buscando no YT...`);
+        const ytId = await fetchYouTubeVideoId(`${currentTrack.name} ${currentTrack.artists[0].name}`);
+        
+        if(!ytId) {
+            console.log("❌ YouTube não achou ou bloqueou o vídeo. Tentando outra música...");
+            failedYtSearches++;
+            return startNewRound(); 
+        }
+
+        failedYtSearches = 0; 
+        ytPlayer.cueVideoById(ytId);
+        isAudioLoaded = true;
+        setPlayButtonState(true); 
+        showError("");
+        console.log("✅ Música carregada no player! Pronta pra tocar.");
+        
+    } catch(err) {
+        console.error("🚨 Erro dentro do startNewRound:", err);
+    }
 }
 
 // ================= CONTROLES DE ÁUDIO & YT =================
