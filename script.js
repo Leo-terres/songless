@@ -1,6 +1,6 @@
 // ================= CHAVES DAS APIS =================
 const SPOTIFY_CLIENT_ID = '61dc9fcc49a749949c5d975dbefcb2c9'; 
-const YOUTUBE_API_KEY = 'AIzaSyDmidYubTFxC6AqHKCf4S-ezoRlx866clA';
+const YOUTUBE_API_KEY = 'AIzaSyDTB7yzi6Pe3M96AUdzOWxqX4fjwhbL1OI'; 
 const REDIRECT_URI = window.location.origin + window.location.pathname; 
 
 // ================= ESTADO GLOBAL =================
@@ -16,38 +16,70 @@ let isYtReady = false;
 let isPlaying = false;
 let isAudioLoaded = false;
 let animationFrame;
-let failedYtSearches = 0; // Trava contra loop infinito
+let failedYtSearches = 0; 
 
-// ================= CONFIGURAÇÃO DO YOUTUBE =================
-function onYouTubeIframeAPIReady() {
+let currentYtResults = [];
+let currentYtIndex = 0;
+
+// ================= CONFIGURAÇÃO DO YOUTUBE (INJEÇÃO SEGURA) =================
+window.onYouTubeIframeAPIReady = function() {
+    console.log("📺 API do YouTube conectada! Construindo o player invisível...");
     ytPlayer = new YT.Player('ytplayer', {
         height: '10', width: '10',
         playerVars: { 'autoplay': 0, 'controls': 0, 'disablekb': 1, 'fs': 0, 'playsinline': 1 },
         events: { 
-            'onReady': () => isYtReady = true,
+            'onReady': () => {
+                console.log("✅ Player do YouTube está PRONTO!");
+                isYtReady = true;
+            },
             'onError': (e) => {
-                console.error("YouTube bloqueou esse áudio. Pulando pra próxima música...");
-                startNewRound();
+                console.warn(`❌ Vídeo ${currentYtIndex + 1} bloqueado pela gravadora. Tentando o próximo...`);
+                currentYtIndex++; 
+                if (currentYtIndex < currentYtResults.length) {
+                    ytPlayer.cueVideoById(currentYtResults[currentYtIndex]);
+                } else {
+                    console.error("🚫 Todos os vídeos foram bloqueados. Sorteando outra...");
+                    startNewRound();
+                }
             }
         }
     });
-}
+};
 
-async function fetchYouTubeVideoId(query) {
+// Injeta o script do YouTube direto no cabeçalho (Garante que vai carregar!)
+const ytScriptTag = document.createElement('script');
+ytScriptTag.src = "https://www.youtube.com/iframe_api";
+document.head.appendChild(ytScriptTag);
+
+
+// ================= BUSCA NO YT COM CACHE =================
+async function fetchYouTubeVideoIds(query) { 
+    let cache = JSON.parse(localStorage.getItem('ytSearchCache')) || {};
+    
+    if (cache[query]) {
+        console.log("💾 ID puxado do Cache local! (0 pontos de API gastos)");
+        return cache[query];
+    }
+
     try {
         const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=id&q=${encodeURIComponent(query + ' lyrics audio')}&type=video&key=${YOUTUBE_API_KEY}`);
         const data = await res.json();
         
         if (!res.ok) {
             console.error("ERRO DO YOUTUBE:", data.error.message);
-            return null;
+            return [];
         }
         
-        if(data.items && data.items.length > 0) return data.items[0].id.videoId;
-        return null;
+        if (data.items && data.items.length > 0) {
+            const results = data.items.map(item => item.id.videoId);
+            cache[query] = results;
+            localStorage.setItem('ytSearchCache', JSON.stringify(cache));
+            return results;
+        }
+        return [];
     } catch(e) { 
         console.error("Erro de rede ao buscar YouTube:", e);
-        return null; 
+        return []; 
     }
 }
 
@@ -150,7 +182,6 @@ async function loadLikedSongs() {
             }
         });
 
-        // TRAVA DE SEGURANÇA: Se a lista ficar vazia, avisa e para!
         if (playlistTracks.length === 0) {
             console.log("🚨 ERRO: O Spotify não entregou os dados das músicas.");
             return showError("Erro ao processar as músicas. Aperte F5 e tente novamente.");
@@ -197,20 +228,23 @@ async function startNewRound() {
         currentTrack = playlistTracks[Math.floor(Math.random() * playlistTracks.length)];
         
         console.log(`🎵 Sorteou: ${currentTrack.name} - ${currentTrack.artists[0].name}. Buscando no YT...`);
-        const ytId = await fetchYouTubeVideoId(`${currentTrack.name} ${currentTrack.artists[0].name}`);
         
-        if(!ytId) {
-            console.log("❌ YouTube não achou ou bloqueou o vídeo. Tentando outra música...");
+        currentYtResults = await fetchYouTubeVideoIds(`${currentTrack.name} ${currentTrack.artists[0].name}`);
+        
+        if(currentYtResults.length === 0) {
+            console.log("❌ YouTube não achou nada. Tentando outra música...");
             failedYtSearches++;
             return startNewRound(); 
         }
 
         failedYtSearches = 0; 
-        ytPlayer.cueVideoById(ytId);
+        currentYtIndex = 0; 
+        
+        ytPlayer.cueVideoById(currentYtResults[currentYtIndex]);
         isAudioLoaded = true;
         setPlayButtonState(true); 
         showError("");
-        console.log("✅ Música carregada no player! Pronta pra tocar.");
+        console.log("✅ Opções de vídeo carregadas! Tentando o primeiro...");
         
     } catch(err) {
         console.error("🚨 Erro dentro do startNewRound:", err);
@@ -300,7 +334,7 @@ function endGame(won) {
     showSection('result-section');
 }
 
-// Autocomplete
+// ================= AUTOCOMPLETE =================
 const guessInput = document.getElementById('guess-input');
 const autocompleteList = document.getElementById('autocomplete-list');
 guessInput.addEventListener('input', function() {
