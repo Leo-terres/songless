@@ -11,8 +11,6 @@ let attempt = 0;
 const timeIntervals = [1, 2, 4, 8, 15]; 
 const MAX_ATTEMPTS = 5;
 
-let currentYtResults = [];
-let currentYtIndex = 0;
 let ytPlayer;
 let isYtReady = false;
 let isPlaying = false;
@@ -21,52 +19,18 @@ let animationFrame;
 let failedYtSearches = 0; // Trava contra loop infinito
 
 // ================= CONFIGURAÇÃO DO YOUTUBE =================
-window.onYouTubeIframeAPIReady = function() {
-    console.log("📺 API do YouTube conectada! Construindo o player invisível...");
+function onYouTubeIframeAPIReady() {
     ytPlayer = new YT.Player('ytplayer', {
         height: '10', width: '10',
         playerVars: { 'autoplay': 0, 'controls': 0, 'disablekb': 1, 'fs': 0, 'playsinline': 1 },
         events: { 
-            'onReady': () => {
-                console.log("✅ Player do YouTube está PRONTO!");
-                isYtReady = true;
-            },
+            'onReady': () => isYtReady = true,
             'onError': (e) => {
-                console.warn(`❌ Vídeo ${currentYtIndex + 1} bloqueado pela gravadora. Tentando o próximo...`);
-                currentYtIndex++; // Incrementa o nosso i
-                
-                if (currentYtIndex < currentYtResults.length) {
-                    // Ainda temos opções na lista dessa música, tenta a próxima!
-                    ytPlayer.cueVideoById(currentYtResults[currentYtIndex]);
-                } else {
-                    // Esgotou todos os 5 resultados da pesquisa, pula de música
-                    console.error("🚫 Todos os vídeos dessa música foram bloqueados. Sorteando outra...");
-                    startNewRound();
-                }
+                console.error("YouTube bloqueou esse áudio. Pulando pra próxima música...");
+                startNewRound();
             }
         }
     });
-};
-
-async function fetchYouTubeVideoIds(query) { // Mudamos o nome para plural (Ids)
-    try {
-        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=id&q=${encodeURIComponent(query + ' lyrics audio')}&type=video&key=${YOUTUBE_API_KEY}`);
-        const data = await res.json();
-        
-        if (!res.ok) {
-            console.error("ERRO DO YOUTUBE:", data.error.message);
-            return [];
-        }
-        
-        // Retorna a lista completa com os IDs (até 5 resultados)
-        if(data.items && data.items.length > 0) {
-            return data.items.map(item => item.id.videoId);
-        }
-        return [];
-    } catch(e) { 
-        console.error("Erro de rede ao buscar YouTube:", e);
-        return []; 
-    }
 }
 
 async function fetchYouTubeVideoId(query) {
