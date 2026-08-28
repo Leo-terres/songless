@@ -1,6 +1,6 @@
 // ================= CHAVES DAS APIS =================
 const SPOTIFY_CLIENT_ID = '61dc9fcc49a749949c5d975dbefcb2c9'; 
-const YOUTUBE_API_KEY = 'AIzaSyDTB7yzi6Pe3M96AUdzOWxqX4fjwhbL1OI'; 
+const YOUTUBE_API_KEY = 'AIzaSyDmidYubTFxC6AqHKCf4S-ezoRlx866clA'; 
 const REDIRECT_URI = window.location.origin + window.location.pathname; 
 
 // ================= ESTADO GLOBAL =================
@@ -8,6 +8,8 @@ let playlistTracks = [];
 let searchableOptions = [];
 let currentTrack = null;
 let attempt = 0; 
+let currentScore = 0; 
+const pointsTable = [100, 80, 60, 40, 20];
 const timeIntervals = [1, 2, 4, 8, 15]; 
 const MAX_ATTEMPTS = 5;
 
@@ -325,12 +327,29 @@ function processMistake(type) {
 }
 
 function endGame(won) {
-    ytPlayer.pauseVideo(); isPlaying = false; updatePlayIcon(); cancelAnimationFrame(animationFrame);
-    document.getElementById('result-status').innerText = won ? "🎉 Você Acertou!" : "😢 Fim de jogo";
-    document.getElementById('result-status').style.color = won ? "var(--primary-color)" : "var(--error-color)";
+    ytPlayer.pauseVideo(); 
+    isPlaying = false; 
+    updatePlayIcon(); 
+    cancelAnimationFrame(animationFrame);
+    
+    // Lógica de Pontuação
+    if (won) {
+        let roundPoints = pointsTable[attempt]; // Pega os pontos equivalentes à tentativa atual
+        currentScore += roundPoints; // Soma no total
+        document.getElementById('score-value').innerText = currentScore; // Atualiza o placar no HTML
+        
+        document.getElementById('result-status').innerText = `🎉 Você Acertou! (+${roundPoints} pts)`;
+        document.getElementById('result-status').style.color = "var(--primary-color)";
+    } else {
+        document.getElementById('result-status').innerText = "😢 Fim de jogo";
+        document.getElementById('result-status').style.color = "var(--error-color)";
+    }
+
+    // Atualiza a tela de resultado
     document.getElementById('result-image').src = currentTrack.album.images[0]?.url || '';
     document.getElementById('result-track-name').innerText = currentTrack.name;
     document.getElementById('result-artist-name').innerText = currentTrack.artists.map(a => a.name).join(', ');
+    
     showSection('result-section');
 }
 
