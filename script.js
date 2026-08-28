@@ -9,6 +9,7 @@ let searchableOptions = [];
 let currentTrack = null;
 let attempt = 0; 
 let currentScore = 0; 
+let currentStreak = 0; 
 const pointsTable = [100, 80, 60, 40, 20];
 const timeIntervals = [1, 2, 4, 8, 15]; 
 const MAX_ATTEMPTS = 5;
@@ -325,27 +326,33 @@ function processMistake(type) {
     attempt++;
     if (attempt >= MAX_ATTEMPTS) endGame(false); else { updateAttemptsUI(); triggerPlayVisual(); }
 }
-
 function endGame(won) {
     ytPlayer.pauseVideo(); 
     isPlaying = false; 
     updatePlayIcon(); 
     cancelAnimationFrame(animationFrame);
     
-    // Lógica de Pontuação
+    // Lógica de Pontuação e Streak
     if (won) {
-        let roundPoints = pointsTable[attempt]; // Pega os pontos equivalentes à tentativa atual
-        currentScore += roundPoints; // Soma no total
-        document.getElementById('score-value').innerText = currentScore; // Atualiza o placar no HTML
+        currentStreak++; // Aumenta a sequência
+        let roundPoints = pointsTable[attempt]; 
+        currentScore += roundPoints; 
         
-        document.getElementById('result-status').innerText = `🎉 Você Acertou! (+${roundPoints} pts)`;
+        // Atualiza os números no HTML
+        document.getElementById('score-value').innerText = currentScore; 
+        document.getElementById('streak-value').innerText = currentStreak;
+        
+        document.getElementById('result-status').innerText = `🎉 Você Acertou! (+${roundPoints} pts) | 🔥 ${currentStreak}x`;
         document.getElementById('result-status').style.color = "var(--primary-color)";
     } else {
-        document.getElementById('result-status').innerText = "😢 Fim de jogo";
+        currentStreak = 0; // O erro quebra o streak!
+        document.getElementById('streak-value').innerText = currentStreak;
+        
+        document.getElementById('result-status').innerText = "😢 Quebrou a sequência...";
         document.getElementById('result-status').style.color = "var(--error-color)";
     }
 
-    // Atualiza a tela de resultado
+    // Atualiza a tela de resultado com a capa do álbum e os nomes
     document.getElementById('result-image').src = currentTrack.album.images[0]?.url || '';
     document.getElementById('result-track-name').innerText = currentTrack.name;
     document.getElementById('result-artist-name').innerText = currentTrack.artists.map(a => a.name).join(', ');
