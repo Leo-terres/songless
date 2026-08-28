@@ -1,6 +1,6 @@
 // ================= CHAVES DAS APIS =================
-const SPOTIFY_CLIENT_ID = '61dc9fcc49a749949c5d975dbefcb2c9'; 
-const YOUTUBE_API_KEY = 'AIzaSyDmidYubTFxC6AqHKCf4S-ezoRlx866clA'; 
+const SPOTIFY_CLIENT_ID = 'SPOTIFY_CLIENT_ID'; 
+const YOUTUBE_API_KEY = 'YOUTUBE_API_KEY'; 
 const REDIRECT_URI = window.location.origin + window.location.pathname; 
 
 // ================= ESTADO GLOBAL =================
