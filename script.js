@@ -1,6 +1,6 @@
 // ================= CHAVES DAS APIS =================
-const SPOTIFY_CLIENT_ID = 'SPOTIFY_CLIENT_ID'; 
-const YOUTUBE_API_KEY = 'YOUTUBE_API_KEY'; 
+const SPOTIFY_CLIENT_ID = '61dc9fcc49a749949c5d975dbefcb2c9'; 
+const YOUTUBE_API_KEY = 'AIzaSyDmidYubTFxC6AqHKCf4S-ezoRlx866clA'; 
 const REDIRECT_URI = window.location.origin + window.location.pathname; 
 
 // ================= ESTADO GLOBAL =================
@@ -59,13 +59,16 @@ document.head.appendChild(ytScriptTag);
 async function fetchYouTubeVideoIds(query) { 
     let cache = JSON.parse(localStorage.getItem('ytSearchCache')) || {};
     
+    // O cache agora salva usando a query original da música
     if (cache[query]) {
         console.log("💾 ID puxado do Cache local! (0 pontos de API gastos)");
         return cache[query];
     }
 
     try {
-        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=id&q=${encodeURIComponent(query + ' lyrics audio')}&type=video&key=${YOUTUBE_API_KEY}`);
+
+        // Removemos o "letras" e colocamos '"audio"' (com aspas dentro da string) para focar nas faixas oficiais do YouTube Music// O '"letras"' obriga o YouTube a retornar APENAS vídeos que contenham essa palavra exata no título, canal ou descrição
+const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=id&q=${encodeURIComponent(query + ' "letra"')}&type=video&key=${YOUTUBE_API_KEY}`);
         const data = await res.json();
         
         if (!res.ok) {
@@ -85,7 +88,6 @@ async function fetchYouTubeVideoIds(query) {
         return []; 
     }
 }
-
 // ================= PKCE AUTH SPOTIFY =================
 const generateRandomString = (length) => {
     const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -230,9 +232,18 @@ async function startNewRound() {
 
         currentTrack = playlistTracks[Math.floor(Math.random() * playlistTracks.length)];
         
-        console.log(`🎵 Sorteou: ${currentTrack.name} - ${currentTrack.artists[0].name}. Buscando no YT...`);
+        // ================= FILTRO DE LIMPEZA =================
+        // Pega o nome e corta no primeiro traço ou parêntese. 
+        // Ex: "Música - Ao Vivo" vira "Música". "Música (feat)" vira "Música"
+        let cleanTrackName = currentTrack.name.split('-')[0].split('(')[0].trim();
+        let artistName = currentTrack.artists[0].name;
         
-        currentYtResults = await fetchYouTubeVideoIds(`${currentTrack.name} ${currentTrack.artists[0].name}`);
+        let searchQuery = `${cleanTrackName} ${artistName}`;
+        
+        console.log(`🎵 Sorteou: ${currentTrack.name}. Buscando no YT como: "${searchQuery}"...`);
+        
+        currentYtResults = await fetchYouTubeVideoIds(searchQuery);
+        // =====================================================
         
         if(currentYtResults.length === 0) {
             console.log("❌ YouTube não achou nada. Tentando outra música...");
